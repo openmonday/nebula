@@ -1,0 +1,1 @@
+{"name":"nebula","private":true,"scripts":{"start":"python3 -m http.server 5173 --bind 127.0.0.1"},"dependencies":{"@mediapipe/hands":"^0.4.1675469240","three":"^0.180.0"}}

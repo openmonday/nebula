@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>NEBULA · 星尘粒子宇宙</title
+  ><link rel="stylesheet" href="style.css" />
+  <body>
+    <main></main>
+    <header>
+      <aside></aside>
+      <button id="cam">手势控制</button><button id="full" title="全屏"></button>
+    </header>
+
+    <div id="toast" role="status"></div>
+    <footer>
+      <nav></nav>
+      <div id="tips">
+        拖动旋转　 ·　 滚轮缩放　 ·　 <kbd>Space</kbd> 爆散换星　 ·　
+        <kbd>1 – 5</kbd> 选择天体
+      </div>
+    </footer>
+    <div id="tools">
+      <button id="tune" title="粒子参数"></button
+      ><button id="reset" title="重置视角"></button>
+    </div>
+    <form hidden>
+      <strong>粒子参数</strong
+      ><label
+        >自转速度<input
+          type="range"
+          min="0"
+          max="3"
+          step="0.1"
+          value="1"
+          id="speed" /></label
+      ><label
+        >发光强度<input
+          type="range"
+          min="0.2"
+          max="2"
+          step="0.1"
+          value="1"
+          id="light" /></label
+      ><label
+        >粒子大小<input
+          type="range"
+          min="0.5"
+          max="2"
+          step="0.1"
+          value="1"
+          id="size" /></label
+      ><button type="reset">恢复默认</button>
+    </form>
+    <video muted playsinline hidden></video>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

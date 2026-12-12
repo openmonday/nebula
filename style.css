@@ -1,0 +1,212 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #02050c;
+  color: #f1faff;
+  font:
+    14px Arial,
+    sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+main,
+main canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+main:active canvas {
+  cursor: grabbing;
+}
+header,
+footer,
+#tools,
+form,
+#toast {
+  position: absolute;
+}
+header,
+button,
+nav,
+label {
+  display: flex;
+  align-items: center;
+}
+header {
+  inset: 0 0 auto;
+  padding: 26px 3.3%;
+  gap: 12px;
+}
+aside {
+  flex: 1;
+}
+svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+button,
+form,
+#toast {
+  background: #0c1320cf;
+  border: 1px solid #b3dbff30;
+  color: #dce7f4;
+  border-radius: 12px;
+  backdrop-filter: blur(12px);
+}
+button {
+  cursor: pointer;
+  gap: 9px;
+  justify-content: center;
+  height: 40px;
+  min-width: 40px;
+  font-size: 13px;
+  padding: 0 15px;
+}
+#full,
+#tools button {
+  padding: 0;
+}
+button:hover,
+.active {
+  color: #89f9ff;
+  border-color: #63f6ff;
+  background: #123440cc;
+}
+footer {
+  bottom: 3.5%;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+}
+nav {
+  pointer-events: auto;
+  margin: auto;
+  width: fit-content;
+  gap: 9px;
+}
+nav button {
+  position: relative;
+  flex-direction: column;
+  width: min(10vw, 114px);
+  height: clamp(78px, 11vh, 108px);
+  gap: 1px;
+  padding: 0 0 9px;
+  overflow: hidden;
+  background: linear-gradient(#0a102080, #0d1625ee);
+}
+nav canvas {
+  height: 70%;
+  width: 100%;
+  object-fit: contain;
+}
+nav .active {
+  box-shadow:
+    inset 0 0 20px #38eaff21,
+    0 0 18px #38eaff16;
+}
+#tips {
+  margin-top: 22px;
+  color: #98a9bf;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+kbd {
+  border: 1px solid #ffffff38;
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+#tools {
+  right: 3.3%;
+  bottom: 10%;
+  display: grid;
+  gap: 10px;
+}
+form {
+  bottom: 24%;
+  right: 3.3%;
+  padding: 20px;
+}
+label {
+  margin: 18px 0;
+  gap: 10px;
+}
+input {
+  accent-color: cyan;
+}
+#toast {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 13%;
+  padding: 10px 16px;
+  text-align: center;
+}
+#toast:empty {
+  display: none;
+}
+#word {
+  top: 21%;
+}
+video {
+  position: absolute;
+  top: 13%;
+  right: 3%;
+  width: 140px;
+  transform: scaleX(-1);
+  border-radius: 12px;
+}
+@media (max-width: 760px) {
+  #tips {
+    display: none;
+  }
+  header {
+    gap: 6px;
+    padding: 15px;
+  }
+  header button {
+    font-size: 0;
+    padding: 0;
+    gap: 0;
+  }
+  nav {
+    gap: 4px;
+  }
+  nav button {
+    width: 15vw;
+    font-size: 11px;
+    height: 66px;
+    padding-bottom: 5px;
+  }
+  #tools {
+    bottom: 18%;
+  }
+  #toast {
+    top: 30%;
+  }
+  video {
+    width: 95px;
+  }
+}
+nav button {
+  width: min(10vw, 108px);
+}
+@media (max-width: 760px) {
+  nav button {
+    width: 13vw;
+  }
+  #tips {
+    display: block;
+    font-size: 0;
+  }
+  #tips:after {
+    content: "双击爆散换星　·　拖动旋转　·　双指缩放";
+    font-size: 11px;
+  }
+}

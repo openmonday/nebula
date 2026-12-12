@@ -1,0 +1,4 @@
+node_modules/
+refs/
+.agents/
+.DS_Store
