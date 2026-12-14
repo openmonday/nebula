@@ -2,7 +2,7 @@ const { sin, cos, PI, random: R } = Math,
   tau = 2 * PI;
 const noise = () => R() + R() + R() - 1.5;
 export const names = ["银河", "土星", "太阳", "海王星", "木星"];
-// Each particle has three position components (x, y, z) and three color components (r, g, b).
+// 每个粒子有三个坐标分量 (x, y, z) 和三个颜色分量 (r, g, b)。
 export function shape(mode, particleCount) {
   const pos = [],
     rgb = [];
@@ -14,7 +14,7 @@ export function shape(mode, particleCount) {
       z,
       h;
     if (mode === 0) {
-      // Galaxy: a central bulge and four spiral arms.
+      // 银河：中央核球和四条旋臂。
       const core = i < particleCount * 0.16;
       r = core ? r ** 1.6 * 0.16 : r ** 1.18;
       a =
@@ -37,7 +37,7 @@ export function shape(mode, particleCount) {
       if (i % 13 === 0 && r > 0.34) h = [1, 0.28, 0.57];
       if (r > 0.84) h = h.map((v) => v * (1.05 - r) * 4.8);
     } else if (mode === 1) {
-      // Saturn: alternate between particles on the sphere and in the rings.
+      // 土星：交替生成球面粒子和星环粒子。
       const ring = i % 2,
         u = 2 * R() - 1,
         d = ring
@@ -50,7 +50,7 @@ export function shape(mode, particleCount) {
         ? [1, 0.74 + 0.21 * cos(56 * r), 0.43 + 0.22 * cos(17 * r)]
         : [0.89, 0.56 + 0.15 * sin(u * 27), 0.28];
     } else {
-      // Sample height and azimuth uniformly. Before tilting, Z is the spin axis.
+      // 均匀采样球面高度和方位角。倾斜前，Z 轴是自转轴。
       const u = 2 * R() - 1,
         lat = Math.asin(u),
         radius = 0.61;

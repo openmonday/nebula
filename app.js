@@ -8,28 +8,27 @@ const SPIN_RADIANS_PER_SECOND = 0.049;
 const DRAG_RADIANS_PER_PIXEL = 0.006;
 const random = Math.random;
 
-for (const [id, d] of Object.entries({
-  cam: "M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-13 4l-4-6q0-3 3-1l2 2",
-  full: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
-  reset: "M4 4v6h6M4 10a8 8 0 1 1 1 7",
-  tune: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
-}))
-  $("#" + id).insertAdjacentHTML(
-    "afterbegin",
-    `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`,
-  );
+function insertButtonIcons() {
+  for (const [id, d] of Object.entries({
+    cam: "M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-13 4l-4-6q0-3 3-1l2 2",
+    full: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+    reset: "M4 4v6h6M4 10a8 8 0 1 1 1 7",
+    tune: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  }))
+    $("#" + id).insertAdjacentHTML(
+      "afterbegin",
+      `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`,
+    );
+}
 
-// Three.js scene and particle attributes.
+// Three.js 场景和粒子属性。
 const renderer = new T.WebGLRenderer({ alpha: true }),
   scene = new T.Scene(),
   camera = new T.PerspectiveCamera(40, 1, 0.1, 50);
-$("main").append(renderer.domElement);
-camera.position.z = 4;
 const particleGeometry = new T.BufferGeometry(),
   setParticleAttribute = (key, data, n = 3) =>
     particleGeometry.setAttribute(key, new T.BufferAttribute(data, n));
 const seed = Float32Array.from({ length: PARTICLE_COUNT }, random);
-setParticleAttribute("seed", seed, 1);
 const uniforms = Object.fromEntries(
   ["time", "power", "size", "mixing", "burst", "body", "fade"].map((k) => [
     k,
@@ -68,13 +67,23 @@ void main(){float d=length(gl_PointCoord-.5)*2.;float f=exp(-12.*d*d)+.115*exp(-
 });
 const cloud = new T.Points(particleGeometry, mat),
   group = new T.Group();
-cloud.frustumCulled = false;
-group.add(cloud);
-scene.add(group);
-const updateSurface = addSurface(cloud, group, uniforms);
 const sky = document.createElement("canvas");
-$("main").prepend(sky);
-// Redraw the 2D background on startup and whenever the window resizes.
+let updateSurface;
+
+function initializeScene() {
+  // 把二维星空画布放在透明的 WebGL 画布后面。
+  $("main").append(renderer.domElement);
+  camera.position.z = 4;
+  setParticleAttribute("seed", seed, 1);
+  // 着色器会移动粒子，粒子可能超出原始几何体的边界。
+  cloud.frustumCulled = false;
+  group.add(cloud);
+  scene.add(group);
+  updateSurface = addSurface(cloud, group, uniforms);
+  $("main").prepend(sky);
+}
+
+// 启动时和窗口尺寸变化时重绘二维背景。
 function resizeScene() {
   const w = innerWidth,
     h = innerHeight;
@@ -112,8 +121,6 @@ function resizeScene() {
     }
   }
 }
-resizeScene();
-window.onresize = resizeScene;
 let mode = 0,
   transitionStartSeconds = -2,
   dragRotationX = 0,
@@ -133,7 +140,7 @@ let previousMode = 0,
   previousCloudTilt = 0,
   previousGroupTilt = 0,
   previousSpinAngle = 0;
-// Both tilt arrays use radians and follow the body order in shapes.js.
+// 两组倾角都以弧度为单位，下标与 shapes.js 中的天体顺序一致。
 const cloudTilts = [1.07, 1.31, 1.5, 1.38, 1.5],
   groupTilts = [0.32, 0.32, 0, -0.45, -0.13];
 function selectNextBody() {
@@ -168,29 +175,31 @@ function selectBody(m) {
     .forEach((b, i) => b.classList.toggle("active", i === m));
 }
 
-names.forEach((name, m) => {
-  const b = document.createElement("button"),
-    c = document.createElement("canvas");
-  c.width = 200;
-  c.height = 110;
-  b.append(c, name);
-  $("nav").append(b);
-  b.onclick = () => selectBody(m);
-  const ctx = c.getContext("2d"),
-    { pos, rgb } = shape(m, 7800);
-  ctx.translate(100, 55);
-  ctx.rotate(-groupTilts[m]);
-  ctx.globalCompositeOperation = "lighter";
-  for (let j = 0; j < pos.length; j += 3) {
-    const x = pos[j],
-      y = pos[j + 1],
-      z = pos[j + 2],
-      a = cloudTilts[m];
-    ctx.fillStyle = `rgba(${rgb[j] * 255},${rgb[j + 1] * 255},${rgb[j + 2] * 255},.28)`;
-    ctx.fillRect(x * 73, -(y * Math.cos(a) - z * Math.sin(a)) * 66, 1.65, 1.65);
-  }
-});
-selectBody(0);
+function buildBodyNavigation() {
+  names.forEach((name, m) => {
+    const b = document.createElement("button"),
+      c = document.createElement("canvas");
+    c.width = 200;
+    c.height = 110;
+    b.append(c, name);
+    $("nav").append(b);
+    b.onclick = () => selectBody(m);
+    const ctx = c.getContext("2d"),
+      { pos, rgb } = shape(m, 7800);
+    ctx.translate(100, 55);
+    ctx.rotate(-groupTilts[m]);
+    ctx.globalCompositeOperation = "lighter";
+    for (let j = 0; j < pos.length; j += 3) {
+      const x = pos[j],
+        y = pos[j + 1],
+        z = pos[j + 2],
+        a = cloudTilts[m];
+      ctx.fillStyle = `rgba(${rgb[j] * 255},${rgb[j + 1] * 255},${rgb[j + 2] * 255},.28)`;
+      ctx.fillRect(x * 73, -(y * Math.cos(a) - z * Math.sin(a)) * 66, 1.65, 1.65);
+    }
+  });
+}
+
 function render(timestampMs) {
   const seconds = timestampMs / 1000,
     deltaSeconds = Math.min(0.07, seconds - previousFrameSeconds);
@@ -211,7 +220,7 @@ function render(timestampMs) {
     $("#size").value *
     Math.min(1, innerWidth / 940, innerHeight / 760);
   uniforms.power.value = $("#light").value * [1.02, 1.18, 1, 1.14, 1.09][mode];
-  // Fade out the old surface in the first half and fade in the new one in the second.
+  // 换星的前半段淡出旧天体表面，后半段淡入新天体表面。
   const showingPreviousBody = progress < 0.5;
   updateSurface(
     showingPreviousBody ? previousMode : mode,
@@ -242,7 +251,6 @@ function render(timestampMs) {
   );
   renderer.render(scene, camera);
 }
-renderer.setAnimationLoop(render);
 
 let notice;
 function toast(msg) {
@@ -250,28 +258,30 @@ function toast(msg) {
   clearTimeout(notice);
   notice = setTimeout(() => ($("#toast").textContent = ""), 3400);
 }
-$("#full").onclick = () =>
-  document.fullscreenElement
-    ? document.exitFullscreen()
-    : document.documentElement
-        .requestFullscreen()
-        .catch(() => toast("此浏览器不支持全屏"));
-$("#tune").onclick = () => {
-  $("form").hidden = !$("form").hidden;
-  $("#tune").classList.toggle("active", !$("form").hidden);
-};
-$("#reset").onclick = resetView;
-window.onkeydown = (e) => {
-  if (e.target.tagName === "INPUT") {
-    if (e.key === "Enter") e.target.blur();
-    return;
-  }
-  if (e.code === "Space") {
-    e.preventDefault();
-    if (!e.repeat) selectNextBody();
-  }
-  if (/^[1-5]$/.test(e.key)) selectBody(+e.key - 1);
-};
+function bindPageControls() {
+  $("#full").onclick = () =>
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement
+          .requestFullscreen()
+          .catch(() => toast("此浏览器不支持全屏"));
+  $("#tune").onclick = () => {
+    $("form").hidden = !$("form").hidden;
+    $("#tune").classList.toggle("active", !$("form").hidden);
+  };
+  $("#reset").onclick = resetView;
+  window.onkeydown = (e) => {
+    if (e.target.tagName === "INPUT") {
+      if (e.key === "Enter") e.target.blur();
+      return;
+    }
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (!e.repeat) selectNextBody();
+    }
+    if (/^[1-5]$/.test(e.key)) selectBody(+e.key - 1);
+  };
+}
 
 const screen = $("main"),
   pointers = new Map(),
@@ -280,27 +290,29 @@ function distance() {
   const [a, b] = pointers.values();
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
-screen.onpointerdown = (e) => {
-  screen.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId, e);
-};
-screen.onpointermove = (e) => {
-  const last = pointers.get(e.pointerId);
-  if (!last) return;
-  if (pointers.size === 2) {
-    const d = distance();
+function bindPointerControls() {
+  screen.onpointerdown = (e) => {
+    screen.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
-    if (d) zoom = clamp((zoom * distance()) / d);
-  } else {
-    dragRotationX += (e.y - last.y) * DRAG_RADIANS_PER_PIXEL;
-    dragRotationY += (e.x - last.x) * DRAG_RADIANS_PER_PIXEL;
-    pointers.set(e.pointerId, e);
-  }
-};
-screen.onpointerup = screen.onpointercancel = (e) =>
-  pointers.delete(e.pointerId);
-screen.onwheel = (e) => (zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001)));
-screen.ondblclick = () => selectNextBody();
+  };
+  screen.onpointermove = (e) => {
+    const last = pointers.get(e.pointerId);
+    if (!last) return;
+    if (pointers.size === 2) {
+      const d = distance();
+      pointers.set(e.pointerId, e);
+      if (d) zoom = clamp((zoom * distance()) / d);
+    } else {
+      dragRotationX += (e.y - last.y) * DRAG_RADIANS_PER_PIXEL;
+      dragRotationY += (e.x - last.x) * DRAG_RADIANS_PER_PIXEL;
+      pointers.set(e.pointerId, e);
+    }
+  };
+  screen.onpointerup = screen.onpointercancel = (e) =>
+    pointers.delete(e.pointerId);
+  screen.onwheel = (e) => (zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001)));
+  screen.ondblclick = () => selectNextBody();
+}
 
 const video = $("video"),
   cam = $("#cam"),
@@ -341,7 +353,20 @@ function landmarks(result) {
   gestureOffsetX += ((0.5 - p[9].x) * 2 - gestureOffsetX) * 0.22;
   gestureOffsetY += ((0.5 - p[9].y) * 1.6 - gestureOffsetY) * 0.22;
 }
-cam.onclick = async () => {
+// 只有启用摄像头后，才需要加载手势模型及其资源。
+async function loadHandModel() {
+  await import(base + "hands.js");
+  hands = new window.Hands({ locateFile: (file) => base + file });
+  hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 0,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.7,
+  });
+  hands.onResults(landmarks);
+}
+
+async function toggleHandTracking() {
   if (tracking) {
     stop();
     return;
@@ -352,22 +377,13 @@ cam.onclick = async () => {
       video: { width: 640, height: 480 },
     });
     await video.play();
-    if (!hands) {
-      await import(base + "hands.js");
-      hands = new window.Hands({ locateFile: (file) => base + file });
-      hands.setOptions({
-        maxNumHands: 1,
-        modelComplexity: 0,
-        minDetectionConfidence: 0.7,
-        minTrackingConfidence: 0.7,
-      });
-      hands.onResults(landmarks);
-    }
+    if (!hands) await loadHandModel();
     video.hidden = false;
     tracking = true;
     cam.classList.add("active");
     cam.lastChild.textContent = "关闭手势";
     toast("张手换星 · 握拳收缩 · 捏合缩放");
+    // 等待本帧识别完成后再发送下一帧；画面渲染独立运行。
     while (tracking) {
       await hands.send({ image: video });
       cam.disabled = false;
@@ -380,5 +396,34 @@ cam.onclick = async () => {
   } finally {
     cam.disabled = false;
   }
-};
-window.addEventListener("pagehide", stop);
+}
+
+function bindCameraControls() {
+  cam.onclick = toggleHandTracking;
+  window.addEventListener("pagehide", stop);
+}
+
+function main() {
+  // 为页面上已有的按钮插入 SVG 图标。
+  insertButtonIcons();
+  // 建立场景的父子关系，并把星空和 WebGL 画布放进页面。
+  initializeScene();
+  // 按当前窗口大小设置相机、渲染器和星空背景。
+  resizeScene();
+  // 窗口尺寸变化时，重新调整画布并绘制背景。
+  window.onresize = resizeScene;
+  // 为每个天体生成导航按钮和缩略图。
+  buildBodyNavigation();
+  // 选中编号为 0 的银河，填入首帧所需的粒子数据。
+  selectBody(0);
+  // 绑定页面按钮和键盘快捷键。
+  bindPageControls();
+  // 绑定拖动、捏合、滚轮缩放和双击换星。
+  bindPointerControls();
+  // 注册手势按钮；只有用户启用时才申请摄像头权限。
+  bindCameraControls();
+  // 直接启动动画循环，不等待摄像头授权或模型加载。
+  renderer.setAnimationLoop(render);
+}
+
+main();
