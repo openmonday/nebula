@@ -2,10 +2,11 @@ const { sin, cos, PI, random: R } = Math,
   tau = 2 * PI;
 const noise = () => R() + R() + R() - 1.5;
 export const names = ["银河", "土星", "太阳", "海王星", "木星"];
-export function shape(mode, N) {
+// Each particle has three position components (x, y, z) and three color components (r, g, b).
+export function shape(mode, particleCount) {
   const pos = [],
     rgb = [];
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < particleCount; i++) {
     let a = R() * tau,
       r = R(),
       x,
@@ -13,7 +14,8 @@ export function shape(mode, N) {
       z,
       h;
     if (mode === 0) {
-      const core = i < N * 0.16;
+      // Galaxy: a central bulge and four spiral arms.
+      const core = i < particleCount * 0.16;
       r = core ? r ** 1.6 * 0.16 : r ** 1.18;
       a =
         ((i % 4) * PI) / 2 +
@@ -35,6 +37,7 @@ export function shape(mode, N) {
       if (i % 13 === 0 && r > 0.34) h = [1, 0.28, 0.57];
       if (r > 0.84) h = h.map((v) => v * (1.05 - r) * 4.8);
     } else if (mode === 1) {
+      // Saturn: alternate between particles on the sphere and in the rings.
       const ring = i % 2,
         u = 2 * R() - 1,
         d = ring
@@ -47,7 +50,7 @@ export function shape(mode, N) {
         ? [1, 0.74 + 0.21 * cos(56 * r), 0.43 + 0.22 * cos(17 * r)]
         : [0.89, 0.56 + 0.15 * sin(u * 27), 0.28];
     } else {
-      // Equal-area sphere sampling; z is the spin axis before inclination.
+      // Sample height and azimuth uniformly. Before tilting, Z is the spin axis.
       const u = 2 * R() - 1,
         lat = Math.asin(u),
         radius = 0.61;

@@ -1,9 +1,13 @@
 import { addSurface } from "./surface.js";
 import * as T from "./node_modules/three/build/three.module.min.js";
 import { shape, names } from "./shapes.js";
-const $ = (s) => document.querySelector(s),
-  N = 96000,
-  R = Math.random;
+const $ = (selector) => document.querySelector(selector);
+const PARTICLE_COUNT = 96000;
+const TRANSITION_SECONDS = 1.65;
+const SPIN_RADIANS_PER_SECOND = 0.049;
+const DRAG_RADIANS_PER_PIXEL = 0.006;
+const random = Math.random;
+
 for (const [id, d] of Object.entries({
   cam: "M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-13 4l-4-6q0-3 3-1l2 2",
   full: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
@@ -14,16 +18,18 @@ for (const [id, d] of Object.entries({
     "afterbegin",
     `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`,
   );
+
+// Three.js scene and particle attributes.
 const renderer = new T.WebGLRenderer({ alpha: true }),
   scene = new T.Scene(),
   camera = new T.PerspectiveCamera(40, 1, 0.1, 50);
 $("main").append(renderer.domElement);
 camera.position.z = 4;
-const geo = new T.BufferGeometry(),
-  attr = (key, data, n = 3) =>
-    geo.setAttribute(key, new T.BufferAttribute(data, n));
-const seed = Float32Array.from({ length: N }, R);
-attr("seed", seed, 1);
+const particleGeometry = new T.BufferGeometry(),
+  setParticleAttribute = (key, data, n = 3) =>
+    particleGeometry.setAttribute(key, new T.BufferAttribute(data, n));
+const seed = Float32Array.from({ length: PARTICLE_COUNT }, random);
+setParticleAttribute("seed", seed, 1);
 const uniforms = Object.fromEntries(
   ["time", "power", "size", "mixing", "burst", "body", "fade"].map((k) => [
     k,
@@ -60,7 +66,7 @@ void main(){
   fragmentShader: `varying vec3 col;varying float luminosity;uniform float power;
 void main(){float d=length(gl_PointCoord-.5)*2.;float f=exp(-12.*d*d)+.115*exp(-3.5*d*d);gl_FragColor=vec4(col,f*power*luminosity);}`,
 });
-const cloud = new T.Points(geo, mat),
+const cloud = new T.Points(particleGeometry, mat),
   group = new T.Group();
 cloud.frustumCulled = false;
 group.add(cloud);
@@ -68,7 +74,8 @@ scene.add(group);
 const updateSurface = addSurface(cloud, group, uniforms);
 const sky = document.createElement("canvas");
 $("main").prepend(sky);
-function resize() {
+// Redraw the 2D background on startup and whenever the window resizes.
+function resizeScene() {
   const w = innerWidth,
     h = innerHeight;
   camera.aspect = w / h;
@@ -89,12 +96,12 @@ function resize() {
   ctx.fillRect(-w - h, -2 * h - w, 2 * (w + h), 4 * h + 2 * w);
   ctx.resetTransform();
   for (let i = 0; i < (w * h) / 440; i++) {
-    const x = R() * w,
-      y = R() * h,
-      s = 0.3 + R() ** 6 * 1.6;
-    ctx.fillStyle = `rgba(182,216,255,${0.2 + R() * 0.7})`;
+    const x = random() * w,
+      y = random() * h,
+      s = 0.3 + random() ** 6 * 1.6;
+    ctx.fillStyle = `rgba(182,216,255,${0.2 + random() * 0.7})`;
     ctx.fillRect(x, y, s, s);
-    if (R() < 0.025) {
+    if (random() < 0.025) {
       ctx.fillRect(x - 4, y, 9, 0.6);
       ctx.fillRect(x, y - 4, 0.6, 9);
       const g = ctx.createRadialGradient(x, y, 0, x, y, 9);
@@ -105,55 +112,62 @@ function resize() {
     }
   }
 }
-resize();
-onresize = resize;
+resizeScene();
+window.onresize = resizeScene;
 let mode = 0,
-  start = -2,
-  rx = 0,
-  ry = 0,
+  transitionStartSeconds = -2,
+  dragRotationX = 0,
+  dragRotationY = 0,
   zoom = 1,
-  spin = 0,
-  previous = 0,
-  px = 0,
-  py = 0;
-function reset() {
-  rx = ry = spin = 0;
+  spinAngle = 0,
+  previousFrameSeconds = 0,
+  gestureOffsetX = 0,
+  gestureOffsetY = 0;
+function resetView() {
+  dragRotationX = 0;
+  dragRotationY = 0;
+  spinAngle = 0;
   zoom = 1;
 }
-let fromMode = 0,
-  oldAngle = 0,
-  oldTilt = 0,
-  oldSpin = 0;
-const angles = [1.07, 1.31, 1.5, 1.38, 1.5],
-  tilts = [0.32, 0.32, 0, -0.45, -0.13];
-function advance() {
-  select((mode + 1) % names.length);
+let previousMode = 0,
+  previousCloudTilt = 0,
+  previousGroupTilt = 0,
+  previousSpinAngle = 0;
+// Both tilt arrays use radians and follow the body order in shapes.js.
+const cloudTilts = [1.07, 1.31, 1.5, 1.38, 1.5],
+  groupTilts = [0.32, 0.32, 0, -0.45, -0.13];
+function selectNextBody() {
+  selectBody((mode + 1) % names.length);
 }
-function select(m) {
-  oldAngle = cloud.rotation.x;
-  oldTilt = group.rotation.z;
-  oldSpin = cloud.rotation.z;
-  fromMode = mode;
-  mode = m;
-  reset();
-  const { pos, rgb } = shape(m, N);
-  for (const [key, next, data] of [
-    ["position", "nextPos", pos],
-    ["tint", "nextTint", rgb],
-  ]) {
-    const old = geo.getAttribute(key)?.array,
-      target = geo.getAttribute(next)?.array;
-    if (old)
-      for (let i = 0; i < old.length; i++)
-        old[i] += (target[i] - old[i]) * uniforms.mixing.value;
-    attr(key, old || data.slice());
-    attr(next, data);
+
+function setTransitionTarget(currentKey, targetKey, newTarget) {
+  const current = particleGeometry.getAttribute(currentKey)?.array;
+  if (current) {
+    const previousTarget = particleGeometry.getAttribute(targetKey).array;
+    for (let i = 0; i < current.length; i++) {
+      current[i] += (previousTarget[i] - current[i]) * uniforms.mixing.value;
+    }
   }
-  start = previous ? performance.now() / 1000 : -2;
+  setParticleAttribute(currentKey, current || newTarget.slice());
+  setParticleAttribute(targetKey, newTarget);
+}
+
+function selectBody(m) {
+  previousCloudTilt = cloud.rotation.x;
+  previousGroupTilt = group.rotation.z;
+  previousSpinAngle = cloud.rotation.z;
+  previousMode = mode;
+  mode = m;
+  resetView();
+  const { pos, rgb } = shape(m, PARTICLE_COUNT);
+  setTransitionTarget("position", "nextPos", pos);
+  setTransitionTarget("tint", "nextTint", rgb);
+  transitionStartSeconds = previousFrameSeconds ? performance.now() / 1000 : -2;
   document
     .querySelectorAll("nav button")
     .forEach((b, i) => b.classList.toggle("active", i === m));
 }
+
 names.forEach((name, m) => {
   const b = document.createElement("button"),
     c = document.createElement("canvas");
@@ -161,50 +175,75 @@ names.forEach((name, m) => {
   c.height = 110;
   b.append(c, name);
   $("nav").append(b);
-  b.onclick = () => select(m);
+  b.onclick = () => selectBody(m);
   const ctx = c.getContext("2d"),
     { pos, rgb } = shape(m, 7800);
   ctx.translate(100, 55);
-  ctx.rotate(-tilts[m]);
+  ctx.rotate(-groupTilts[m]);
   ctx.globalCompositeOperation = "lighter";
   for (let j = 0; j < pos.length; j += 3) {
     const x = pos[j],
       y = pos[j + 1],
       z = pos[j + 2],
-      a = angles[m];
+      a = cloudTilts[m];
     ctx.fillStyle = `rgba(${rgb[j] * 255},${rgb[j + 1] * 255},${rgb[j + 2] * 255},.28)`;
     ctx.fillRect(x * 73, -(y * Math.cos(a) - z * Math.sin(a)) * 66, 1.65, 1.65);
   }
 });
-select(0);
-function render(ms) {
-  const t = ms / 1000,
-    dt = Math.min(0.07, t - previous);
-  previous = t;
-  spin += dt * $("#speed").value * 0.049;
-  const k = Math.min(1, Math.max(0, (t - start) / 1.65)),
-    mix = k * k * (3 - 2 * k);
-  uniforms.mixing.value = mix;
-  uniforms.time.value = t;
-  uniforms.burst.value = Math.sin(Math.PI * k) ** 2;
+selectBody(0);
+function render(timestampMs) {
+  const seconds = timestampMs / 1000,
+    deltaSeconds = Math.min(0.07, seconds - previousFrameSeconds);
+  previousFrameSeconds = seconds;
+  spinAngle += deltaSeconds * $("#speed").value * SPIN_RADIANS_PER_SECOND;
+
+  const elapsedSeconds = seconds - transitionStartSeconds;
+  const progress = Math.min(
+    1,
+    Math.max(0, elapsedSeconds / TRANSITION_SECONDS),
+  );
+  const easedProgress = progress * progress * (3 - 2 * progress);
+  uniforms.mixing.value = easedProgress;
+  uniforms.time.value = seconds;
+  uniforms.burst.value = Math.sin(Math.PI * progress) ** 2;
   uniforms.size.value =
     renderer.getPixelRatio() *
     $("#size").value *
     Math.min(1, innerWidth / 940, innerHeight / 760);
   uniforms.power.value = $("#light").value * [1.02, 1.18, 1, 1.14, 1.09][mode];
-  updateSurface(k < 0.5 ? fromMode : mode, k < 0.5 ? 1 - k : k);
-  const lerp = (a, b) => a + (b - a) * mix;
-  group.rotation.set(rx, ry, lerp(oldTilt, tilts[mode]), "ZYX");
-  cloud.rotation.set(lerp(oldAngle, angles[mode]), 0, lerp(oldSpin, spin));
-  group.position.set(px, py + (innerWidth < 760 ? 0 : 0.19), 0);
+  // Fade out the old surface in the first half and fade in the new one in the second.
+  const showingPreviousBody = progress < 0.5;
+  updateSurface(
+    showingPreviousBody ? previousMode : mode,
+    showingPreviousBody ? 1 - progress : progress,
+  );
+  const lerp = (a, b) => a + (b - a) * easedProgress;
+
+  group.rotation.set(
+    dragRotationX,
+    dragRotationY,
+    lerp(previousGroupTilt, groupTilts[mode]),
+    "ZYX",
+  );
+  cloud.rotation.set(
+    lerp(previousCloudTilt, cloudTilts[mode]),
+    0,
+    lerp(previousSpinAngle, spinAngle),
+  );
+  group.position.set(
+    gestureOffsetX,
+    gestureOffsetY + (innerWidth < 760 ? 0 : 0.19),
+    0,
+  );
   group.scale.setScalar(
     zoom *
       Math.min(camera.aspect * 1.14, 1.37) *
-      lerp(fromMode < 2 ? 1 : 0.88, mode < 2 ? 1 : 0.88),
+      lerp(previousMode < 2 ? 1 : 0.88, mode < 2 ? 1 : 0.88),
   );
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(render);
+
 let notice;
 function toast(msg) {
   $("#toast").textContent = msg;
@@ -221,7 +260,7 @@ $("#tune").onclick = () => {
   $("form").hidden = !$("form").hidden;
   $("#tune").classList.toggle("active", !$("form").hidden);
 };
-$("#reset").onclick = reset;
+$("#reset").onclick = resetView;
 window.onkeydown = (e) => {
   if (e.target.tagName === "INPUT") {
     if (e.key === "Enter") e.target.blur();
@@ -229,10 +268,11 @@ window.onkeydown = (e) => {
   }
   if (e.code === "Space") {
     e.preventDefault();
-    if (!e.repeat) advance();
+    if (!e.repeat) selectNextBody();
   }
-  if (/^[1-5]$/.test(e.key)) select(+e.key - 1);
+  if (/^[1-5]$/.test(e.key)) selectBody(+e.key - 1);
 };
+
 const screen = $("main"),
   pointers = new Map(),
   clamp = (n) => Math.min(2.1, Math.max(0.35, n));
@@ -252,15 +292,16 @@ screen.onpointermove = (e) => {
     pointers.set(e.pointerId, e);
     if (d) zoom = clamp((zoom * distance()) / d);
   } else {
-    rx += (e.y - last.y) * 0.006;
-    ry += (e.x - last.x) * 0.006;
+    dragRotationX += (e.y - last.y) * DRAG_RADIANS_PER_PIXEL;
+    dragRotationY += (e.x - last.x) * DRAG_RADIANS_PER_PIXEL;
     pointers.set(e.pointerId, e);
   }
 };
 screen.onpointerup = screen.onpointercancel = (e) =>
   pointers.delete(e.pointerId);
 screen.onwheel = (e) => (zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001)));
-screen.ondblclick = () => advance();
+screen.ondblclick = () => selectNextBody();
+
 const video = $("video"),
   cam = $("#cam"),
   base = "./node_modules/@mediapipe/hands/";
@@ -274,7 +315,7 @@ function stop() {
   video.hidden = true;
   cam.classList.remove("active");
   cam.lastChild.textContent = "手势控制";
-  px = py = 0;
+  gestureOffsetX = gestureOffsetY = 0;
   zoom = 1;
   open = false;
 }
@@ -282,7 +323,7 @@ function landmarks(result) {
   if (!tracking) return;
   const p = result.multiHandLandmarks?.[0];
   if (!p) {
-    px = py = 0;
+    gestureOffsetX = gestureOffsetY = 0;
     zoom = 1;
     open = false;
     return;
@@ -293,12 +334,12 @@ function landmarks(result) {
     (i) => dist(i, 0) > dist(i - 2, 0) * 1.15,
   ).length;
   const spread = fingers === 4 && dist(4, 8) > unit;
-  if (spread && !open) advance();
+  if (spread && !open) selectNextBody();
   if (spread || fingers < 3) open = spread;
   zoom +=
     ((fingers ? clamp(0.5 + (dist(4, 8) / unit) * 0.6) : 0.08) - zoom) * 0.24;
-  px += ((0.5 - p[9].x) * 2 - px) * 0.22;
-  py += ((0.5 - p[9].y) * 1.6 - py) * 0.22;
+  gestureOffsetX += ((0.5 - p[9].x) * 2 - gestureOffsetX) * 0.22;
+  gestureOffsetY += ((0.5 - p[9].y) * 1.6 - gestureOffsetY) * 0.22;
 }
 cam.onclick = async () => {
   if (tracking) {
